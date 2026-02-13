@@ -15,7 +15,7 @@
     align-items: center;
     min-height: 100vh;
     flex-direction: column;
-    gap: 1.5rem;
+    gap: 1.2rem;
   }
   h1 { font-size: 2.2rem; letter-spacing: 2px; }
   .status {
@@ -66,11 +66,11 @@
     transition: all 0.2s;
   }
   button.reset:hover { background: #4ecca3; color: #0f0f23; }
-  .mode-toggle {
+  .toggle-row {
     display: flex;
     gap: 0.5rem;
   }
-  .mode-toggle button {
+  .toggle-row button {
     padding: 0.5rem 1rem;
     font-size: 0.85rem;
     border: 1px solid #555;
@@ -80,11 +80,18 @@
     cursor: pointer;
     transition: all 0.2s;
   }
-  .mode-toggle button.active {
+  .toggle-row button.active {
     border-color: #e94560;
     color: #e94560;
     background: rgba(233,69,96,0.1);
   }
+  .toggle-row button.active-green {
+    border-color: #4ecca3;
+    color: #4ecca3;
+    background: rgba(78,204,163,0.1);
+  }
+  .difficulty-row { margin-top: -0.3rem; }
+  .label { font-size: 0.75rem; color: #666; text-transform: uppercase; letter-spacing: 1px; }
   .score {
     font-size: 0.95rem;
     color: #888;
@@ -97,9 +104,15 @@
 </head>
 <body>
   <h1>Tic Tac Toe</h1>
-  <div class="mode-toggle">
-    <button class="active" onclick="setMode('ai')">vs Computer</button>
-    <button onclick="setMode('pvp')">vs Player</button>
+  <div class="toggle-row" id="modeToggle">
+    <button class="active" onclick="setMode('ai', this)">vs Computer</button>
+    <button onclick="setMode('pvp', this)">vs Player</button>
+  </div>
+  <div class="toggle-row difficulty-row" id="diffRow">
+    <span class="label">Difficulty:</span>
+    <button onclick="setDifficulty('easy', this)">Easy</button>
+    <button class="active-green" onclick="setDifficulty('medium', this)">Medium</button>
+    <button onclick="setDifficulty('hard', this)">Hard</button>
   </div>
   <div class="status" id="status">Your turn (X)</div>
   <div class="board" id="board"></div>
@@ -112,10 +125,12 @@
 const board = document.getElementById('board');
 const statusEl = document.getElementById('status');
 const scoreEl = document.getElementById('score');
+const diffRow = document.getElementById('diffRow');
 let cells = Array(9).fill('');
 let current = 'X';
 let gameOver = false;
 let mode = 'ai';
+let difficulty = 'medium';
 let scores = { X: 0, O: 0, D: 0 };
 
 const wins = [
@@ -168,7 +183,31 @@ function play(i) {
 }
 
 function aiMove() {
-  // Try to win
+  if (difficulty === 'easy') aiEasy();
+  else if (difficulty === 'medium') aiMedium();
+  else aiHard();
+}
+
+// Easy: mostly random, occasionally blocks
+function aiEasy() {
+  // 30% chance to make a smart move (block only)
+  if (Math.random() < 0.3) {
+    for (let i = 0; i < 9; i++) {
+      if (!cells[i]) {
+        cells[i] = 'X';
+        if (checkWin('X')) { cells[i] = ''; play(i); return; }
+        cells[i] = '';
+      }
+    }
+  }
+  // Otherwise random
+  const empty = cells.map((v,i) => v ? -1 : i).filter(i => i >= 0);
+  if (empty.length) play(empty[Math.floor(Math.random()*empty.length)]);
+}
+
+// Medium: blocks and wins, but doesn't play optimal strategy
+function aiMedium() {
+  // Always try to win
   for (let i = 0; i < 9; i++) {
     if (!cells[i]) {
       cells[i] = 'O';
@@ -176,7 +215,7 @@ function aiMove() {
       cells[i] = '';
     }
   }
-  // Try to block
+  // Always try to block
   for (let i = 0; i < 9; i++) {
     if (!cells[i]) {
       cells[i] = 'X';
@@ -184,14 +223,60 @@ function aiMove() {
       cells[i] = '';
     }
   }
-  // Take center
-  if (!cells[4]) { play(4); return; }
-  // Take corner
-  const corners = [0,2,6,8].filter(i => !cells[i]);
-  if (corners.length) { play(corners[Math.floor(Math.random()*corners.length)]); return; }
-  // Take any
+  // 50% chance smart move, 50% random
+  if (Math.random() < 0.5) {
+    if (!cells[4]) { play(4); return; }
+    const corners = [0,2,6,8].filter(i => !cells[i]);
+    if (corners.length) { play(corners[Math.floor(Math.random()*corners.length)]); return; }
+  }
   const empty = cells.map((v,i) => v ? -1 : i).filter(i => i >= 0);
   if (empty.length) play(empty[Math.floor(Math.random()*empty.length)]);
+}
+
+// Hard: minimax - unbeatable
+function aiHard() {
+  let bestScore = -Infinity;
+  let bestMove = -1;
+  for (let i = 0; i < 9; i++) {
+    if (!cells[i]) {
+      cells[i] = 'O';
+      let score = minimax(cells, 0, false);
+      cells[i] = '';
+      if (score > bestScore) {
+        bestScore = score;
+        bestMove = i;
+      }
+    }
+  }
+  if (bestMove >= 0) play(bestMove);
+}
+
+function minimax(board, depth, isMaximizing) {
+  if (checkWin('O')) return 10 - depth;
+  if (checkWin('X')) return depth - 10;
+  if (board.every(c => c)) return 0;
+  
+  if (isMaximizing) {
+    let best = -Infinity;
+    for (let i = 0; i < 9; i++) {
+      if (!board[i]) {
+        board[i] = 'O';
+        best = Math.max(best, minimax(board, depth + 1, false));
+        board[i] = '';
+      }
+    }
+    return best;
+  } else {
+    let best = Infinity;
+    for (let i = 0; i < 9; i++) {
+      if (!board[i]) {
+        board[i] = 'X';
+        best = Math.min(best, minimax(board, depth + 1, true));
+        board[i] = '';
+      }
+    }
+    return best;
+  }
 }
 
 function checkWin(player) {
@@ -215,10 +300,19 @@ function reset() {
   render();
 }
 
-function setMode(m) {
+function setMode(m, btn) {
   mode = m;
-  document.querySelectorAll('.mode-toggle button').forEach(b => b.classList.remove('active'));
-  event.target.classList.add('active');
+  document.querySelectorAll('#modeToggle button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  diffRow.style.display = m === 'ai' ? 'flex' : 'none';
+  scores = { X: 0, O: 0, D: 0 };
+  reset();
+}
+
+function setDifficulty(d, btn) {
+  difficulty = d;
+  document.querySelectorAll('#diffRow button').forEach(b => b.classList.remove('active-green'));
+  btn.classList.add('active-green');
   scores = { X: 0, O: 0, D: 0 };
   reset();
 }
